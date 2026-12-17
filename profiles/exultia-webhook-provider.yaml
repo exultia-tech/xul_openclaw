@@ -1,0 +1,10 @@
+id: exultia-webhook
+display_name: Exultia Kinetic Webhook
+description: Endpointless zero-secret bearer token profile bound explicitly in sandbox policy via credential_binding
+credentials:
+  - name: webhook_secret
+    env_vars:
+      - EXULTIA_WEBHOOK_SECRET
+    required: true
+    auth_style: bearer
+    header_name: Authorization

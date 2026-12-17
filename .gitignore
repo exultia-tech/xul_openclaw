@@ -1,0 +1,15 @@
+.env
+*.secret
+*.key
+*.pem
+*.log
+__pycache__/
+*.pyc
+.openclaw-mirror-*
+reports/
+artifacts/
+evidence/
+.runtime-policies/
+target/bin/exultia
+target/*.json
+.DS_Store

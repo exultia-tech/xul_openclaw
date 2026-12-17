@@ -1,0 +1,33 @@
+{
+  // Reference OpenClaw configuration for ClawGuard for Exultia + NVIDIA OpenShell
+  agents: {
+    defaults: {
+      model: {
+        primary: "google/gemini-3.5-flash",
+      },
+      sandbox: {
+        mode: "all",
+        backend: "openshell",
+        scope: "agent",
+        workspaceAccess: "rw",
+      },
+    },
+  },
+  plugins: {
+    entries: {
+      openshell: {
+        enabled: true,
+        config: {
+          command: "/usr/bin/openshell",
+          from: "clawguard-sandbox:latest",
+          mode: "mirror",
+          // Keep policy YAML outside the agent workspace so the sandbox cannot tamper with it
+          policy: "/home/exultia/.openclaw/policies/phase1-observe-only.yaml",
+          providers: ["exultia-target"],
+          autoProviders: false,
+          timeoutSeconds: 180,
+        },
+      },
+    },
+  },
+}

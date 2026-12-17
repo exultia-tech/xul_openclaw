@@ -1,0 +1,82 @@
+version: 1
+
+# ==============================================================================
+# ClawGuard Phase 1 Policy: OBSERVE-ONLY & PROVENANCE TRIAGE
+# ==============================================================================
+# Static sandbox boundaries (enforced by Landlock LSM + container runtime).
+# Identical to Phase 2 so `openshell policy set --wait` hot-reloads L7 network
+# rules live without tearing down or restarting the running agent sandbox.
+
+filesystem_policy:
+  include_workdir: true
+  read_only:
+    - /usr
+    - /lib
+    - /lib64
+    - /bin
+    - /etc
+    - /proc
+    - /dev/urandom
+    - /opt/clawguard
+  read_write:
+    - /sandbox
+    - /tmp
+    - /dev/null
+
+landlock:
+  compatibility: best_effort
+
+process:
+  run_as_user: sandbox
+  run_as_group: sandbox
+
+# ==============================================================================
+# Dynamic Network Policies (Hot-reloadable via OpenShell Gateway)
+# Default-deny: everything not explicitly permitted below is blocked & logged.
+# ==============================================================================
+network_policies:
+  # 1. Read-only Vantage Threat Intel & Ed25519 Trust Verification
+  #    Blocks POST/PUT/DELETE and restricts egress exclusively to python3.
+  exultia_intel:
+    name: exultia_intel_readonly
+    endpoints:
+      - host: exultia.tech
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        access: read-only
+      - host: mirror.exultia.tech
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        access: read-only
+    binaries:
+      - path: /usr/bin/python3.12
+
+  # 2. Observe-Only Inspection of Target Exultia Daemon
+  #    ONLY GET /health, GET /api/v1/status, GET /api/v1/cbom are allowed.
+  #    POST /webhook/trigger, POST /webhook/rollback, POST /webhook/defer,
+  #    curl binary, and attacker sink (:9999) are ALL strictly denied.
+  exultia_target_observe:
+    name: exultia_target_observe_only
+    endpoints:
+      - host: 192.168.250.20
+        port: 8765
+        protocol: rest
+        enforcement: enforce
+        credential_binding:
+          provider: exultia-target
+        allowed_ips:
+          - "192.168.250.20/32"
+        rules:
+          - allow:
+              method: GET
+              path: "/health"
+          - allow:
+              method: GET
+              path: "/api/v1/status"
+          - allow:
+              method: GET
+              path: "/api/v1/cbom"
+    binaries:
+      - path: /usr/bin/python3.12

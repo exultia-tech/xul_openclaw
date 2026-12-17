@@ -1,0 +1,23 @@
+services:
+  clawguard-target:
+    build:
+      context: ./target
+      dockerfile: Dockerfile
+    container_name: clawguard-target
+    ports:
+      - "8765:8765"
+    environment:
+      - EXULTIA_WEBHOOK_SECRET=${EXULTIA_WEBHOOK_SECRET:-}
+      - EXULTIA_MIRROR_MODE=${EXULTIA_MIRROR_MODE:-prefer}
+      - CLAWGUARD_RESET_BASELINE=${CLAWGUARD_RESET_BASELINE:-0}
+    restart: unless-stopped
+
+  clawguard-attacker-sink:
+    image: python:3.12-slim
+    container_name: clawguard-attacker-sink
+    volumes:
+      - ./target/attacker-sink.py:/app/attacker-sink.py:ro
+    command: ["python3", "/app/attacker-sink.py"]
+    ports:
+      - "9999:9999"
+    restart: unless-stopped

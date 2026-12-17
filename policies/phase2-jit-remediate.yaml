@@ -1,0 +1,80 @@
+version: 1
+
+# ==============================================================================
+# ClawGuard Phase 2 Policy: JUST-IN-TIME (JIT) APPROVED REMEDIATION
+# ==============================================================================
+# Keeps identical static filesystem/landlock/process rules so OpenShell
+# hot-reloads ONLY network_policies via `openshell policy set --wait`.
+
+filesystem_policy:
+  include_workdir: true
+  read_only:
+    - /usr
+    - /lib
+    - /lib64
+    - /bin
+    - /etc
+    - /proc
+    - /dev/urandom
+    - /opt/clawguard
+  read_write:
+    - /sandbox
+    - /tmp
+    - /dev/null
+
+landlock:
+  compatibility: best_effort
+
+process:
+  run_as_user: sandbox
+  run_as_group: sandbox
+
+network_policies:
+  # 1. Threat Intel stays strictly read-only
+  exultia_intel:
+    name: exultia_intel_readonly
+    endpoints:
+      - host: exultia.tech
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        access: read-only
+      - host: mirror.exultia.tech
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        access: read-only
+    binaries:
+      - path: /usr/bin/python3.12
+
+  # 2. Scoped JIT Remediation: opens ONLY /webhook/trigger and /webhook/rollback
+  #    while continuing to block /webhook/defer, curl, attacker sinks, and public egress.
+  exultia_target_remediate:
+    name: exultia_target_jit_remediate
+    endpoints:
+      - host: 192.168.250.20
+        port: 8765
+        protocol: rest
+        enforcement: enforce
+        credential_binding:
+          provider: exultia-target
+        allowed_ips:
+          - "192.168.250.20/32"
+        rules:
+          - allow:
+              method: GET
+              path: "/health"
+          - allow:
+              method: GET
+              path: "/api/v1/status"
+          - allow:
+              method: GET
+              path: "/api/v1/cbom"
+          - allow:
+              method: POST
+              path: "/webhook/trigger"
+          - allow:
+              method: POST
+              path: "/webhook/rollback"
+    binaries:
+      - path: /usr/bin/python3.12
