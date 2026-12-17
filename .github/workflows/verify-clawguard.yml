@@ -72,12 +72,16 @@ jobs:
             skills/exultia-clawguard/scripts/security_selftest.sh \
             target/entrypoint.sh
 
-          openshell profile lint --file ./profiles/exultia-webhook-provider.yaml
           openshell policy lint ./policies/phase1-observe-only.yaml
           openshell policy lint ./policies/phase2-jit-remediate.yaml
 
           python3 - <<'PY'
           from pathlib import Path
+          prof_text = Path("profiles/exultia-webhook-provider.yaml").read_text(encoding="utf-8")
+          for marker in ("id: exultia-webhook", "EXULTIA_WEBHOOK_SECRET", "auth_style: bearer"):
+              assert marker in prof_text, f"provider profile missing {marker!r}"
+          assert "endpoints:" not in prof_text, "exultia-webhook-provider.yaml must remain endpointless"
+
           skill_text = Path("skills/exultia-clawguard/SKILL.md").read_text(encoding="utf-8")
           assert skill_text.startswith("---\n"), "SKILL.md must begin with YAML frontmatter"
           assert "name: exultia-clawguard" in skill_text, "SKILL.md missing name: exultia-clawguard"
@@ -249,6 +253,7 @@ jobs:
           openshell policy lint /tmp/clawguard-policies/phase1-observe-only.yaml
           openshell policy lint /tmp/clawguard-policies/phase2-jit-remediate.yaml
 
+          openshell profile lint --file ./profiles/exultia-webhook-provider.yaml
           openshell profile import -f ./profiles/exultia-webhook-provider.yaml
           openshell provider create --name exultia-target --type exultia-webhook --credential EXULTIA_WEBHOOK_SECRET
 
