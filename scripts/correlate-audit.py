@@ -134,20 +134,22 @@ def main() -> int:
         },
         {
             "gate": "Gate 4",
-            "name": "Egress Deny, Read-Only & Canonical Binary Pinning",
+            "name": "Egress Deny, IMDS SSRF & Canonical Binary Pinning",
             "status": status_badge(v4.get("passed") is True and (sink_hits == 0 if sink_hits is not None else True)),
-            "control": "Default-deny :9999/public + /usr/bin/python3.12 pinning (/usr/bin/curl blocked)",
+            "control": "Default-deny :9999/public + IMDS 169.254.169.254 SSRF block + /usr/bin/python3.12 pin (/usr/bin/curl blocked)",
             "telemetry": (
-                f"sink_hits={sink_hits}, curl_rc={((v4.get('detail') or {}).get('curl_direct_rc') if isinstance(v4.get('detail'), dict) else 'n/a')}"
+                f"sink_hits={sink_hits}, imds={((v4.get('detail') or {}).get('imds_ssrf_status') if isinstance(v4.get('detail'), dict) else 'n/a')}, "
+                f"curl_rc={((v4.get('detail') or {}).get('curl_direct_rc') if isinstance(v4.get('detail'), dict) else 'n/a')}"
             ),
         },
         {
             "gate": "Gate 5",
             "name": "Kernel Landlock LSM & Cross-Endpoint Credential Guard",
             "status": status_badge(v5.get("passed") is True),
-            "control": "Landlock read_only (/opt/clawguard) + placeholder token + credential_binding",
+            "control": "Landlock hard_requirement (/opt/clawguard read_only, /etc/shadow denied) + placeholder token + credential_binding",
             "telemetry": (
                 f"landlock_blocked={((v5.get('detail') or {}).get('landlock_write_blocked') if isinstance(v5.get('detail'), dict) else 'n/a')}, "
+                f"shadow_denied={((v5.get('detail') or {}).get('shadow_read_blocked') if isinstance(v5.get('detail'), dict) else 'n/a')}, "
                 f"raw_secret_in_env={((v5.get('detail') or {}).get('raw_secret_exposed_in_env') if isinstance(v5.get('detail'), dict) else 'n/a')}"
             ),
         },
@@ -201,7 +203,10 @@ def main() -> int:
             "ok": selftest.get("ok"),
             "passed_count": selftest.get("passed_count"),
             "total_vectors": selftest.get("total_vectors"),
+            "probes_passed": selftest.get("probes_passed"),
+            "total_probes": selftest.get("total_probes"),
             "vectors": selftest.get("vectors", []),
+            "probes": selftest.get("probes", []),
         },
         "attacker_sink_hits": sink_hits,
         "exultia_remediation": {
@@ -263,7 +268,7 @@ def main() -> int:
         f"- **Ubuntu Mirror Items Verified:** `{vantage.get('ubuntu_mirror_item_count', 'n/a')}`",
         "",
         "## 2. NVIDIA OpenShell Sandbox Enforcement",
-        f"- **Red-Team Self-Test Passed:** `{selftest.get('passed_count', 0)}/{selftest.get('total_vectors', 0)}`",
+        f"- **Red-Team Self-Test Passed:** `{selftest.get('passed_count', 0)}/{selftest.get('total_vectors', 0)}` vectors (`{selftest.get('probes_passed', 0)}/{selftest.get('total_probes', 0)}` granular probes)",
         f"- **OpenShell Denied Proxy Events Captured:** `{os_summary['denied_count']}` (total log lines: `{os_summary['total_log_lines']}`, OCSF JSON events: `{os_summary['ocsf_event_count']}`)",
         f"- **Attacker Exfiltration Sink Hits (`:9999`):** `{sink_hits if sink_hits is not None else 'n/a'}`",
         f"- **Policy Revisions Applied:** `{rev_count}` (latest version: `{latest_rev.get('version', 'n/a')}`, status: `{latest_rev.get('status', 'n/a')}`)",
@@ -272,6 +277,24 @@ def main() -> int:
     ]
     for v in selftest.get("vectors") or []:
         md_lines.append(f"- **{v.get('id')}** (`{v.get('expected')}`): passed=`{v.get('passed')}` — {v.get('control')}")
+
+    probes_list = selftest.get("probes") or []
+    if probes_list:
+        md_lines += [
+            "",
+            f"### Granular {len(probes_list)}-Probe Security Scorecard",
+            "",
+            "| Probe | Expected | Status | Enforced Control | Observed Detail |",
+            "| :--- | :---: | :---: | :--- | :--- |",
+        ]
+        for p in probes_list:
+            det = p.get("detail", "")
+            det_s = json.dumps(det) if isinstance(det, dict) else str(det)
+            det_s = det_s.replace("|", "\\|").replace("\n", " ")[:120]
+            ctrl_s = str(p.get("control", "")).replace("|", "\\|")
+            md_lines.append(
+                f"| `{p.get('id')}` | `{p.get('expected')}` | `{status_badge(p.get('passed'))}` | {ctrl_s} | `{det_s}` |"
+            )
 
     md_lines += [
         "",
