@@ -9,6 +9,7 @@ __pycache__/
 reports/
 artifacts/
 evidence/
+evidence-agent/
 .runtime-policies/
 target/bin/exultia
 target/*.json
