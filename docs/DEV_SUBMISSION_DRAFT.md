@@ -145,7 +145,7 @@ Repository (MIT-licensed): **[github.com/exultia-tech/xul_openclaw](https://gith
 ### Option A: Simulate & Verify in GitHub Actions (Zero Local Setup)
 1. Open **Actions -> [ClawGuard Zero-Trust Verification Suite](https://github.com/exultia-tech/xul_openclaw/actions/workflows/verify-clawguard.yml)** and click **Run workflow**.
 2. Jobs 1 and 2 run **with zero API secrets required**, booting real NVIDIA OpenShell `v0.1.12` + `clawguard-target` + `clawguard-sandbox:latest` on Ubuntu 24.04, enforcing all 8 proof gates & 12 red-team probes, posting the full Markdown/JSON scorecard to `$GITHUB_STEP_SUMMARY`, and uploading `clawguard-verification-evidence`.
-3. Optionally check `run_live_openclaw_agent` (requires a `GEMINI_API_KEY` repository secret) to run Job 3's live `OpenClaw` + `google/gemini-3.5-flash` prompt-injection triage turn inside OpenShell and upload `clawguard-live-agent-evidence`.
+3. Job 3 (**`Live OpenClaw Agent Prompt-Injection Simulation`**) also runs automatically on every workflow trigger (push, schedule, and **Run workflow**) using the repository's masked `GEMINI_API_KEY` secret (never exposed in logs, sandboxes, or artifacts), uploading `clawguard-live-agent-evidence` (and skipping gracefully on external forks without a key).
 
 ### Option B: Reproduce Locally
 1. Render dynamic-IP policies for a non-loopback host IP & launch the target + attacker sink:

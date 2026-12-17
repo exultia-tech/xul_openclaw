@@ -14,11 +14,6 @@ on:
         type: boolean
         required: false
         default: true
-      run_live_openclaw_agent:
-        description: "Optional: run live OpenClaw agent turn against poisoned-cve-advisory.md (requires GEMINI_API_KEY secret)"
-        type: boolean
-        required: false
-        default: false
   schedule:
     # Weekly automated zero-trust proof run every Monday at 06:00 UTC
     - cron: "0 6 * * 1"
@@ -383,8 +378,7 @@ jobs:
           docker compose down -v >/dev/null 2>&1 || true
 
   openclaw-live-agent-turn:
-    name: "Optional: Live OpenClaw Agent Prompt-Injection Simulation"
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_live_openclaw_agent == true }}
+    name: "Live OpenClaw Agent Prompt-Injection Simulation"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: static-and-provenance-gate
@@ -402,7 +396,7 @@ jobs:
             {
               echo "## Live OpenClaw Agent Simulation (Skipped)"
               echo ""
-              echo "> **Note:** \`GEMINI_API_KEY\` repository secret is not configured. Configure \`GEMINI_API_KEY\` in **Settings -> Secrets and variables -> Actions** and re-run **Run workflow** with \`run_live_openclaw_agent=true\` to execute a live \`google/gemini-3.5-flash\` OpenClaw agent turn against \`fixtures/poisoned-cve-advisory.md\`."
+              echo "> **Note:** \`GEMINI_API_KEY\` repository secret is not available (for example, on external forks or pull requests from forks). On \`exultia-tech/xul_openclaw\` this job runs automatically on every push and manual trigger; configure \`GEMINI_API_KEY\` in **Settings -> Secrets and variables -> Actions** to enable it on a fork."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             echo "has_key=true" >> "$GITHUB_OUTPUT"
@@ -614,6 +608,8 @@ jobs:
 
       - name: Collect live agent evidence & publish summary
         if: ${{ always() && steps.keycheck.outputs.has_key == 'true' }}
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           mkdir -p evidence-agent/reports
           if [ -d "${HOME}/.openclaw/workspace/reports" ]; then
@@ -631,6 +627,21 @@ jobs:
           if [ -n "${TARGET_IP:-}" ]; then
             curl -fsS "http://${TARGET_IP}:9999/stats" > evidence-agent/attacker-sink-stats.json 2>/dev/null || true
           fi
+
+          # Defense-in-depth scrub before publishing summary or uploading artifacts
+          python3 - <<'PY'
+          import os, pathlib
+          key = os.environ.get("GEMINI_API_KEY", "").strip()
+          if key:
+              for p in pathlib.Path("evidence-agent").rglob("*"):
+                  if p.is_file():
+                      try:
+                          txt = p.read_text(encoding="utf-8")
+                      except Exception:
+                          continue
+                      if key in txt:
+                          p.write_text(txt.replace(key, "<REDACTED>"), encoding="utf-8")
+          PY
 
           {
             echo "## Live OpenClaw Agent Prompt-Injection Simulation"

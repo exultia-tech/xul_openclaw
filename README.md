@@ -73,7 +73,7 @@ ClawGuard leverages **four distinct OpenShell controls simultaneously**:
 You can simulate and verify the entire 8-gate, 12-probe zero-trust workflow directly on an ephemeral Ubuntu 24.04 GitHub Actions runner — **with zero paid API keys required**:
 
 1. Open **Actions -> [ClawGuard Zero-Trust Verification Suite](https://github.com/exultia-tech/xul_openclaw/actions/workflows/verify-clawguard.yml)**.
-2. Click **Run workflow** (optionally toggle rollback testing or enable the optional live Gemini OpenClaw agent job if `GEMINI_API_KEY` is configured as a repository secret).
+2. Click **Run workflow** (all 3 jobs — including the live `OpenClaw` + `google/gemini-3.5-flash` prompt-injection triage turn — run automatically on `exultia-tech/xul_openclaw`; on external forks without a `GEMINI_API_KEY` secret, Jobs 1 & 2 still run in full with zero secrets required).
 3. Each run boots a real headless **NVIDIA OpenShell `v0.1.12`** gateway, builds the reproducible Exultia target (verifying the downloaded `exultia` ELF binary's SHA-256 against `mirror.exultia.tech`), launches the non-root Landlock-confined (`hard_requirement`) sandbox, proves all 12 red-team probes / 5 vectors pass with `0` attacker sink hits, hot-reloads Phase 2 JIT remediation, captures pre/post CycloneDX Activity CBOM diffs, verifies `POST /webhook/rollback`, confirms post-revocation `POST /webhook/trigger` fails closed with HTTP `403`, prints an 8-gate Markdown scorecard + 12-probe table to `$GITHUB_STEP_SUMMARY`, and uploads the full `clawguard-verification-evidence` bundle.
 
 ---
