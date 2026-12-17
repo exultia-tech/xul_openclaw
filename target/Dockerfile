@@ -27,6 +27,7 @@ RUN if [ -f /opt/clawguard-bin/exultia ]; then \
         actual=$(sha256sum /usr/local/bin/exultia | awk '{print $1}') && \
         test -n "$expected" && test "$expected" = "$actual" && rm -f /tmp/SHA256SUMS.txt; \
     fi \
+    && rm -rf /opt/clawguard-bin \
     && chmod 0755 /usr/local/bin/exultia \
     && ln -sf /usr/local/bin/exultia /usr/local/bin/xul
 
