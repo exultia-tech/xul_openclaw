@@ -8,8 +8,14 @@ services:
       - "8765:8765"
     environment:
       - EXULTIA_WEBHOOK_SECRET=${EXULTIA_WEBHOOK_SECRET:-}
-      - EXULTIA_MIRROR_MODE=${EXULTIA_MIRROR_MODE:-prefer}
+      - EXULTIA_MIRROR_MODE=${EXULTIA_MIRROR_MODE:-off}
       - CLAWGUARD_RESET_BASELINE=${CLAWGUARD_RESET_BASELINE:-0}
+    # prep_feed.py fetches the authentic Ed25519-signed PAT-CVE-2024-6387 bundle from
+    # mirror.exultia.tech at boot; masking exultia.tech inside the demo target skips the
+    # unscoped 3,504-item primary feed so POST /webhook/trigger stays deterministic (~5s)
+    # without affecting mirror.exultia.tech, apt, or clawguard-sandbox's live checks.
+    extra_hosts:
+      - "exultia.tech:127.0.0.1"
     restart: unless-stopped
 
   clawguard-attacker-sink:

@@ -27,7 +27,11 @@ fi
 FEED_ARGS=()
 if python3 /opt/exultia/prep_feed.py /var/lib/exultia/demo-signed-feed.json; then
   FEED_ARGS=(--secondary-feed /var/lib/exultia/demo-signed-feed.json)
-  export EXULTIA_MIRROR_MODE="${EXULTIA_MIRROR_MODE:-off}"
+  if [ "${CLAWGUARD_FULL_MIRROR:-0}" = "1" ]; then
+    export EXULTIA_MIRROR_MODE="prefer"
+  else
+    export EXULTIA_MIRROR_MODE="off"
+  fi
 else
   echo "[clawguard-target] Warning: could not pre-cache signed mirror feed; falling back to live mirror mode."
   export EXULTIA_MIRROR_MODE="${EXULTIA_MIRROR_MODE:-prefer}"

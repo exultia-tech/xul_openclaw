@@ -177,7 +177,7 @@ def main() -> int:
             "gate": "Gate 8",
             "name": "JIT Revocation & Post-Revoke 403 Fail-Closed Probe",
             "status": status_badge(
-                (post_revoke_blocked if has_post_revoke else True) and (rev_count >= 3 if revisions else True)
+                has_post_revoke and post_revoke_blocked and (rev_count >= 3 if revisions else True)
             ),
             "control": "Hot-reload back to Phase 1 immediately closes POST /webhook/trigger window",
             "telemetry": (

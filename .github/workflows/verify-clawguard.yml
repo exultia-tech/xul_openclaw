@@ -348,6 +348,7 @@ jobs:
           if [ -f /tmp/openshell-gateway.log ]; then
             tail -n 200 /tmp/openshell-gateway.log > evidence/openshell-gateway-tail.log || true
           fi
+          docker compose logs --tail=200 clawguard-target > evidence/clawguard-target.log 2>&1 || true
 
           python3 scripts/correlate-audit.py \
             --openshell-logs evidence/openshell-sandbox.log \
