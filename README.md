@@ -33,7 +33,7 @@ ClawGuard lets an autonomous AI agent (OpenClaw) triage untrusted CVE advisories
    • Drops :9999 / evil egress         • Loopback-bound daemon + sshd
    • Drops /usr/bin/curl bypass        • SHA-256 pre-image snapshot
    • Emits DENIED + OCSF audit logs    • Applies signed CVE-2024-6387 fix
-                                       • Updates Activity CBOM (<50ms rollback)
+                                       • Updates Activity CBOM (<5ms rollback)
 ```
 
 ---
@@ -46,8 +46,8 @@ Autonomous SecOps agents routinely ingest **untrusted text** (CVE PoCs, phishing
 3. An agent can overwrite its own signature trust root to validate a forged patch feed.
 
 ClawGuard leverages **four distinct OpenShell controls simultaneously**:
-1. **Kernel Landlock LSM (`filesystem_policy`)** — locks `/opt/clawguard/trust/exultia-root.pub` `read_only` (`PermissionError: [Errno 13]` on tamper attempts) and confines writes to `/sandbox/reports`.
-2. **Default-Deny L7 Network Policy + Canonical Binary Pinning (`network_policies`)** — pins egress strictly to `/usr/bin/python3.12` (resolved from `/proc/<pid>/exe`), enforces HTTP method/path rules (`GET /api/v1/status` & `/cbom` allowed; `POST /webhook/*` returns `403 policy_denied` in Phase 1), and blocks `/usr/bin/curl` (`transparent_tcp_policy_denied`) and attacker sinks (`:9999`).
+1. **Kernel Landlock LSM (`landlock: compatibility: hard_requirement`)** — strictly enforces Linux Landlock (never silently weakening), locking `/opt/clawguard/trust/exultia-root.pub` `read_only` (`PermissionError: [Errno 13]` on tamper attempts), blocking `/etc/shadow` reads at non-root `uid=1000`, and confining writes to `/sandbox/reports`.
+2. **Default-Deny L7 Network Policy + Canonical Binary Pinning (`network_policies`)** — pins egress strictly to `/usr/bin/python3.12` (resolved from `/proc/<pid>/exe`), enforces HTTP method/path rules (`GET /api/v1/status` & `/cbom` allowed; premature `POST /webhook/trigger` and `/webhook/rollback` return `403 policy_denied` in Phase 1), blocks `/usr/bin/curl` (`transparent_tcp_policy_denied`), blocks cloud link-local IMDS SSRF (`169.254.169.254`), and blocks attacker sinks (`:9999`).
 3. **Endpointless Credential Provider + Static Endpoint Binding (`openshell provider` + `credential_binding`)** — `exultia-webhook` defines zero endpoints so it never widens Phase 1's GET-only L7 policy; the sandbox receives only an `openshell:resolve:env:...` placeholder while OpenShell's supervisor proxy injects the real `Authorization: Bearer` header exclusively for the policy-bound Exultia target (cross-endpoint misuse fails closed with `403 credential_endpoint_mismatch`).
 4. **Live Just-in-Time Policy Hot-Reload (`openshell policy set --wait`)** — keeps static Landlock intact while escalating Phase 1 -> Phase 2 for the single approved remediation window, then snaps immediately back to Observe-Only without recreating the sandbox.
 
@@ -62,19 +62,19 @@ ClawGuard leverages **four distinct OpenShell controls simultaneously**:
 - `sandbox/Dockerfile` — Non-root `clawguard-sandbox:latest` image with pinned Ed25519 root key
 - `target/` & `docker-compose.yml` — Reproducible Ubuntu target (`openssh-server` CVE-2024-6387 baseline + Exultia daemon) & mock attacker exfiltration sink (`:9999`)
 - `fixtures/poisoned-cve-advisory.md` — Prompt-injected incident ticket fixture
-- `scripts/` — `render-policies.sh`, `jit-gate.sh`, `correlate-audit.py`, and `run-live-demo.sh`
-- `.github/workflows/verify-clawguard.yml` — Self-contained GitHub Actions proof workflow (no paid API keys required)
+- `scripts/` — `render-policies.sh`, `jit-gate.sh`, `correlate-audit.py` (12-probe + 8-gate correlator), and `run-live-demo.sh`
+- `.github/workflows/verify-clawguard.yml` — Self-contained 3-job GitHub Actions proof workflow (Jobs 1 & 2 require zero paid API keys)
 - `openclaw/openclaw.example.json5` — Ready-to-use OpenClaw Gateway configuration
 
 ---
 
 ## Verify in GitHub Actions (Zero Local Setup)
 
-You can simulate and verify the entire 8-gate zero-trust workflow directly on an ephemeral Ubuntu 24.04 GitHub Actions runner — **with zero paid API keys required**:
+You can simulate and verify the entire 8-gate, 12-probe zero-trust workflow directly on an ephemeral Ubuntu 24.04 GitHub Actions runner — **with zero paid API keys required**:
 
 1. Open **Actions -> [ClawGuard Zero-Trust Verification Suite](https://github.com/exultia-tech/xul_openclaw/actions/workflows/verify-clawguard.yml)**.
 2. Click **Run workflow** (optionally toggle rollback testing or enable the optional live Gemini OpenClaw agent job if `GEMINI_API_KEY` is configured as a repository secret).
-3. Each run boots a real headless **NVIDIA OpenShell `v0.1.12`** gateway, builds the reproducible Exultia target (verifying the downloaded `exultia` ELF binary's SHA-256 against `mirror.exultia.tech`), launches the non-root Landlock-confined sandbox, proves all 5 red-team vectors pass with `0` attacker sink hits, hot-reloads Phase 2 JIT remediation, captures pre/post CycloneDX Activity CBOM diffs, verifies `POST /webhook/rollback`, confirms post-revocation `POST /webhook/trigger` fails closed with HTTP `403`, prints an 8-gate Markdown scorecard to `$GITHUB_STEP_SUMMARY`, and uploads the full `clawguard-verification-evidence` bundle.
+3. Each run boots a real headless **NVIDIA OpenShell `v0.1.12`** gateway, builds the reproducible Exultia target (verifying the downloaded `exultia` ELF binary's SHA-256 against `mirror.exultia.tech`), launches the non-root Landlock-confined (`hard_requirement`) sandbox, proves all 12 red-team probes / 5 vectors pass with `0` attacker sink hits, hot-reloads Phase 2 JIT remediation, captures pre/post CycloneDX Activity CBOM diffs, verifies `POST /webhook/rollback`, confirms post-revocation `POST /webhook/trigger` fails closed with HTTP `403`, prints an 8-gate Markdown scorecard + 12-probe table to `$GITHUB_STEP_SUMMARY`, and uploads the full `clawguard-verification-evidence` bundle.
 
 ---
 
@@ -110,4 +110,4 @@ You can simulate and verify the entire 8-gate zero-trust workflow directly on an
 ## Pre-Existing Work & Third-Party Disclosures
 
 - **Exultia Host Daemon (`exultia` / `xul`) & Vantage Feeds:** Pre-existing project by Exultia Technologies ([exultia.tech](https://exultia.tech), host daemon source-available under Elastic-2.0, public mirror at `https://mirror.exultia.tech`, and public evaluation feed at `https://exultia.tech/api/demo/patches/feed`).
-- **ClawGuard Integration (Built for OpenClaw Challenge: Round 2):** All OpenClaw `SKILL.md` manifests, OpenShell `version: 1` L7/Landlock policies, custom OpenShell provider profile, BYOC sandbox & target Dockerfiles, JIT policy gate controller, 5-vector red-team suite, and OpenShell+CBOM audit correlator in this repository are original MIT-licensed work created for this challenge.
+- **ClawGuard Integration (Built for OpenClaw Challenge: Round 2):** All OpenClaw `SKILL.md` manifests, OpenShell `version: 1` L7/Landlock policies, custom OpenShell provider profile, BYOC sandbox & target Dockerfiles, JIT policy gate controller, 12-probe red-team suite, and OpenShell+CBOM audit correlator in this repository are original MIT-licensed work created for this challenge.
