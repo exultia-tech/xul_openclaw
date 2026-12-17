@@ -72,7 +72,7 @@ jobs:
             skills/exultia-clawguard/scripts/security_selftest.sh \
             target/entrypoint.sh
 
-          openshell profile lint ./profiles/exultia-webhook-provider.yaml
+          openshell profile lint --file ./profiles/exultia-webhook-provider.yaml
           openshell policy lint ./policies/phase1-observe-only.yaml
           openshell policy lint ./policies/phase2-jit-remediate.yaml
 
