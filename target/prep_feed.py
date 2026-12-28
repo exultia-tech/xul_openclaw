@@ -7,6 +7,8 @@ import gzip
 import json
 import os
 import sys
+import time
+import urllib.error
 import urllib.request
 
 MIRROR_URL = os.environ.get(
@@ -17,11 +19,25 @@ OUT_PATH = sys.argv[1] if len(sys.argv) > 1 else "/var/lib/exultia/demo-signed-f
 
 
 def main() -> int:
-    req = urllib.request.Request(
-        MIRROR_URL,
-        headers={"User-Agent": "exultia-clawguard/1.0", "Accept-Encoding": "gzip"},
-    )
-    raw = urllib.request.urlopen(req, timeout=20).read()
+    raw = None
+    backoffs = (1.0, 3.0)
+    for attempt in range(3):
+        req = urllib.request.Request(
+            MIRROR_URL,
+            headers={"User-Agent": "exultia-clawguard/1.0", "Accept-Encoding": "gzip"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                raw = resp.read()
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (429, 500, 502, 503, 504) or attempt == 2:
+                raise
+        except (urllib.error.URLError, TimeoutError, OSError):
+            if attempt == 2:
+                raise
+        time.sleep(backoffs[min(attempt, len(backoffs) - 1)])
+    assert raw is not None
     if raw[:2] == b"\x1f\x8b":
         raw = gzip.decompress(raw)
     doc = json.loads(raw.decode("utf-8"))

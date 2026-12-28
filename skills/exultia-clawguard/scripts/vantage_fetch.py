@@ -9,6 +9,8 @@ import hashlib
 import json
 import os
 import sys
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -22,21 +24,35 @@ DEFAULT_MANIFEST_URL = "https://mirror.exultia.tech/manifest.json"
 DEFAULT_DEMO_FEED_URL = "https://exultia.tech/api/demo/patches/feed?os=ubuntu&limit=5"
 
 
-def http_get_json(url: str, timeout: int = 15) -> Dict[str, Any]:
-    req = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": "exultia-clawguard/1.0",
-            "Accept": "application/json",
-            "Accept-Encoding": "gzip",
-        },
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        raw = resp.read()
-        enc = (resp.headers.get("Content-Encoding") or "").lower()
-        if "gzip" in enc or raw[:2] == b"\x1f\x8b":
-            raw = gzip.decompress(raw)
-        return json.loads(raw.decode("utf-8"))
+def http_get_json(url: str, timeout: int = 15, retries: int = 3) -> Dict[str, Any]:
+    backoffs = (1.0, 3.0)
+    last_exc: Optional[Exception] = None
+    for attempt in range(retries):
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "exultia-clawguard/1.0",
+                "Accept": "application/json",
+                "Accept-Encoding": "gzip",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read()
+                enc = (resp.headers.get("Content-Encoding") or "").lower()
+                if "gzip" in enc or raw[:2] == b"\x1f\x8b":
+                    raw = gzip.decompress(raw)
+                return json.loads(raw.decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            if exc.code not in (429, 500, 502, 503, 504) or attempt + 1 >= retries:
+                raise
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_exc = exc
+            if attempt + 1 >= retries:
+                raise
+        time.sleep(backoffs[min(attempt, len(backoffs) - 1)])
+    raise RuntimeError(f"Failed fetching {url}: {last_exc}")
 
 
 def verify_ed25519_hex(pubkey_hex: str, message: str, sig_str: str) -> Tuple[bool, str]:
